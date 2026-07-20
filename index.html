@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Sentry → TradingView</title>
+<style>
+  :root{
+    --bg:#0d1119; --panel:#151c28; --input:#1b2432; --border:#26303f;
+    --text:#e6ebf2; --muted:#8b97a8; --accent:#4f9dff; --mint:#3ddc97;
+    --gA:#3ddc97; --gB:#9ad14b; --gC:#e6b84f; --gD:#e8894f; --gE:#e05d6f; --gNA:#5c6a7d;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--text); font-family:var(--sans);
+    line-height:1.45; padding:18px 16px calc(28px + env(safe-area-inset-bottom));
+    max-width:680px; margin:0 auto; -webkit-text-size-adjust:100%;
+  }
+  header{margin-bottom:18px}
+  .kicker{
+    font-family:var(--mono); font-size:11px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--muted); margin-bottom:6px;
+  }
+  h1{font-size:22px; margin:0; letter-spacing:-.01em; font-weight:650}
+  h1 .arrow{color:var(--accent)}
+  .sub{color:var(--muted); font-size:13px; margin-top:6px}
+  .card{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px;
+    padding:14px; margin-top:14px;
+  }
+  label.lbl{display:block; font-size:12px; color:var(--muted); margin-bottom:8px;
+    font-family:var(--mono); letter-spacing:.06em; text-transform:uppercase}
+  textarea{
+    width:100%; min-height:150px; resize:vertical; background:var(--input);
+    border:1px solid var(--border); border-radius:10px; color:var(--text);
+    font-family:var(--mono); font-size:13px; padding:11px; line-height:1.5;
+  }
+  textarea:focus,button:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+  .row{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px}
+  .btn{
+    appearance:none; border:1px solid var(--border); background:var(--input);
+    color:var(--text); font-family:var(--sans); font-size:13px; font-weight:550;
+    padding:10px 14px; border-radius:10px; cursor:pointer; display:inline-flex;
+    align-items:center; gap:7px; transition:border-color .15s,background .15s;
+  }
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#07101f}
+  .btn.primary:hover{filter:brightness(1.06)}
+  .btn.ghost{background:transparent}
+  .filters{display:flex; flex-wrap:wrap; gap:16px; margin-top:4px}
+  .fgroup{flex:1; min-width:150px}
+  .chips{display:flex; flex-wrap:wrap; gap:6px}
+  .chip{
+    font-family:var(--mono); font-size:12px; padding:5px 10px; border-radius:999px;
+    border:1px solid var(--border); background:var(--input); color:var(--muted);
+    cursor:pointer; user-select:none; transition:all .12s;
+  }
+  .chip[aria-pressed="true"]{color:#07101f; font-weight:600}
+  .chip.t[aria-pressed="true"]{background:var(--accent); border-color:var(--accent)}
+  .chip.g[aria-pressed="true"]{border-color:transparent}
+  .seg{display:inline-flex; border:1px solid var(--border); border-radius:10px; overflow:hidden}
+  .seg button{
+    appearance:none; border:0; background:transparent; color:var(--muted);
+    font-family:var(--sans); font-size:12px; font-weight:550; padding:8px 12px; cursor:pointer;
+  }
+  .seg button[aria-pressed="true"]{background:var(--accent); color:#07101f}
+  .out{
+    background:var(--input); border:1px solid var(--border); border-radius:10px;
+    font-family:var(--mono); font-size:13px; padding:12px; white-space:pre-wrap;
+    word-break:break-all; max-height:230px; overflow:auto; margin-top:6px;
+  }
+  .out .sec{color:var(--accent)}
+  .meta{display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center;
+    font-size:12px; color:var(--muted); margin-top:12px; font-family:var(--mono)}
+  .meta b{color:var(--text); font-weight:600}
+  .preview{display:flex; flex-wrap:wrap; gap:6px; margin-top:12px}
+  .tk{
+    display:inline-flex; align-items:center; gap:6px; font-family:var(--mono);
+    font-size:11.5px; background:var(--input); border:1px solid var(--border);
+    padding:4px 8px 4px 5px; border-radius:8px; color:var(--text);
+  }
+  .gdot{width:16px; height:16px; border-radius:5px; display:inline-grid; place-items:center;
+    font-size:10px; font-weight:700; color:#07101f}
+  .status{font-size:12px; color:var(--muted); margin-top:8px; min-height:16px; font-family:var(--mono)}
+  .status.ok{color:var(--mint)}
+  .status.err{color:var(--gE)}
+  .hint{font-size:12px; color:var(--muted); margin-top:6px}
+  .legend{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+  .legend span{font-family:var(--mono); font-size:10.5px; color:var(--muted); display:inline-flex; gap:5px; align-items:center}
+  input[type=file]{display:none}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">PS Sentry Alerts</div>
+  <h1>Sentry <span class="arrow">→</span> TradingView</h1>
+  <div class="sub">Paste a Sentry alert (or drop a screenshot). Get a clean, deduped watchlist string — copy or download the .txt.</div>
+</header>
+
+<div class="card">
+  <label class="lbl" for="in">Paste alert text</label>
+  <textarea id="in" spellcheck="false"></textarea>
+  <div class="row">
+    <button class="btn ghost" id="ocrBtn">📷 Read a screenshot</button>
+    <button class="btn ghost" id="clearBtn">Clear</button>
+    <input type="file" id="file" accept="image/*">
+  </div>
+  <div class="status" id="ocrStatus"></div>
+</div>
+
+<div class="card">
+  <div class="filters">
+    <div class="fgroup">
+      <label class="lbl">Type</label>
+      <div class="chips" id="typeChips">
+        <span class="chip t" data-type="stock" aria-pressed="true">stock</span>
+        <span class="chip t" data-type="crypto" aria-pressed="true">crypto</span>
+        <span class="chip t" data-type="btc" aria-pressed="true">btc</span>
+      </div>
+    </div>
+    <div class="fgroup">
+      <label class="lbl">Grade</label>
+      <div class="chips" id="gradeChips">
+        <span class="chip g" data-grade="A" aria-pressed="true">A</span>
+        <span class="chip g" data-grade="B" aria-pressed="true">B</span>
+        <span class="chip g" data-grade="C" aria-pressed="true">C</span>
+        <span class="chip g" data-grade="D" aria-pressed="true">D</span>
+        <span class="chip g" data-grade="E" aria-pressed="true">E</span>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:14px; align-items:center; justify-content:space-between">
+    <div>
+      <label class="lbl" style="margin-bottom:6px">Sections</label>
+      <div class="seg" id="seg">
+        <button data-sec="none" aria-pressed="true">Flat</button>
+        <button data-sec="type">By type</button>
+        <button data-sec="grade">By grade</button>
+      </div>
+    </div>
+  </div>
+  <div class="legend" id="legend"></div>
+</div>
+
+<div class="card">
+  <label class="lbl">Watchlist output</label>
+  <div class="out" id="out"></div>
+  <div class="meta" id="meta"></div>
+  <div class="row">
+    <button class="btn primary" id="copyBtn">Copy</button>
+    <button class="btn" id="dlBtn">Download .txt</button>
+  </div>
+  <div class="preview" id="preview"></div>
+  <div class="hint">Duplicates are removed automatically (first seen wins). On TradingView desktop/web: watchlist name → <b>Import list…</b> → pick the .txt. It syncs back to your phone.</div>
+</div>
+
+<script>
+const GRADE_COLORS={A:'var(--gA)',B:'var(--gB)',C:'var(--gC)',D:'var(--gD)',E:'var(--gE)',NA:'var(--gNA)'};
+const SEED=`🔔 Sentry alerts — 2026-07-15 close (32)
+KUCOIN:USUSDT (crypto A)
+KUCOIN:USBTC (btc A)
+MEXC:BANKBTC (btc A)
+NASDAQ:ANGO (stock A)
+NASDAQ:GCT (stock C)
+NYSE:VRTS (stock D)
+NASDAQ:AAPL (stock A)
+MEXC:AAPLONUSDT (crypto A)
+MEXC:DODOBTC (btc A)
+NYSE:ANF (stock D)
+NASDAQ:ADPT (stock A)
+NASDAQ:MYGN (stock D)
+NYSE:FG (stock D)
+NASDAQ:ACIW (stock A)
+BYBIT:AAPLXUSDT (crypto A)
+NYSE:CARS (stock D)
+NASDAQ:ANNX (stock A)
+NASDAQ:SPT (stock D)
+COINBASE:SKYBTC (btc C)
+NASDAQ:ABEO (stock A)
+BYBIT:AMZNXUSDT (crypto A)
+NYSE:KLC (stock D)
+NYSE:ASH (stock A)
+NASDAQ:AMZN (stock A)
+NASDAQ:AMCX (stock A)
+NASDAQ:ADUS (stock D)
+NYSE:ACVA (stock D)
+BYBIT:METAXBTC (btc A)
+COINBASE:ETHFIBTC (btc D)
+NASDAQ:APGE (stock A)
+COINBASE:XANBTC (btc D)
+NYSE:RH (stock D)`;
+
+const $=id=>document.getElementById(id);
+const inEl=$('in'), outEl=$('out'), metaEl=$('meta'), previewEl=$('preview'), legendEl=$('legend');
+let sectionBy='none';
+const typeOff=new Set(), gradeOff=new Set();
+let lastDate=null;
+
+function parse(text){
+  const items=[], seen=new Set();
+  const dm=text.match(/\b(20\d\d-\d\d-\d\d)\b/); lastDate=dm?dm[1]:null;
+  const re=/\b([A-Z]{2,12}):([A-Z0-9.]{1,15})\b/g; let m;
+  while((m=re.exec(text))!==null){
+    const exch=m[1], tick=m[2].replace(/\.+$/,'');
+    if(tick.length<1) continue;
+    const sym=exch+':'+tick, key=sym.toUpperCase();
+    if(seen.has(key)) continue;
+    const tail=text.slice(m.index+m[0].length, m.index+m[0].length+44);
+    const meta=tail.match(/\(\s*(stock|crypto|btc)\s*([A-E])([+-]?)\s*\)/i);
+    let type=null,grade=null,sign='';
+    if(meta){type=meta[1].toLowerCase(); grade=meta[2].toUpperCase(); sign=meta[3]||'';}
+    seen.add(key);
+    items.push({sym,exch,tick,type,grade,sign});
+  }
+  return items;
+}
+
+function filtered(items){
+  return items.filter(i=>{
+    if(i.type && typeOff.has(i.type)) return false;
+    if(i.grade && gradeOff.has(i.grade)) return false;
+    return true;
+  });
+}
+
+function buildOutput(items){
+  if(sectionBy==='none') return items.map(i=>i.sym).join(',');
+  const groups={}, order=[];
+  for(const i of items){
+    let k = sectionBy==='type' ? (i.type||'other').toUpperCase() : (i.grade||'NA');
+    if(!(k in groups)){groups[k]=[]; order.push(k);}
+    groups[k].push(i.sym);
+  }
+  if(sectionBy==='grade') order.sort((a,b)=>(a==='NA')-(b==='NA')||a.localeCompare(b));
+  if(sectionBy==='type'){const o=['STOCK','CRYPTO','BTC','OTHER']; order.sort((a,b)=>o.indexOf(a)-o.indexOf(b));}
+  return order.map(k=>'###'+k+'\n'+groups[k].join(',')).join('\n');
+}
+
+function render(){
+  const all=parse(inEl.value);
+  const items=filtered(all);
+  const str=buildOutput(items);
+  // output with highlighted section headers
+  outEl.innerHTML = str
+    ? str.split('\n').map(l=> l.startsWith('###')
+        ? '<span class="sec">'+l+'</span>' : escapeHtml(l)).join('\n')
+    : '<span style="color:var(--muted)">Nothing parsed yet — paste a Sentry alert above.</span>';
+
+  // meta counts
+  const byGrade={}; items.forEach(i=>{const g=i.grade||'NA'; byGrade[g]=(byGrade[g]||0)+1;});
+  const gradeStr=['A','B','C','D','E','NA'].filter(g=>byGrade[g]).map(g=>g+' '+byGrade[g]).join('  ·  ');
+  metaEl.innerHTML='<span><b>'+items.length+'</b> symbols</span>'
+    + (all.length!==items.length?'<span>('+(all.length-items.length)+' filtered)</span>':'')
+    + (lastDate?'<span>list <b>'+lastDate+'</b></span>':'')
+    + (gradeStr?'<span>'+gradeStr+'</span>':'');
+
+  // preview chips
+  previewEl.innerHTML=items.map(i=>{
+    const g=i.grade||'NA';
+    return '<span class="tk"><span class="gdot" style="background:'+GRADE_COLORS[g]+'">'
+      +(i.grade||'?')+'</span>'+escapeHtml(i.sym)+(i.sign?'<span style="color:var(--muted)">'+i.sign+'</span>':'')+'</span>';
+  }).join('');
+}
+
+function escapeHtml(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+
+// legend
+legendEl.innerHTML=['A','B','C','D','E'].map(g=>
+  '<span><span class="gdot" style="background:'+GRADE_COLORS[g]+'; width:12px; height:12px">'+'</span>'+g+'</span>'
+).join('') + '<span style="color:var(--muted)">strongest → weakest</span>';
+
+// chip handlers
+document.querySelectorAll('#typeChips .chip').forEach(c=>c.addEventListener('click',()=>{
+  const t=c.dataset.type, on=c.getAttribute('aria-pressed')==='true';
+  c.setAttribute('aria-pressed', String(!on)); on?typeOff.add(t):typeOff.delete(t); render();
+}));
+document.querySelectorAll('#gradeChips .chip').forEach(c=>{
+  const g=c.dataset.grade; c.style.setProperty('--_c',GRADE_COLORS[g]);
+  c.addEventListener('click',()=>{
+    const on=c.getAttribute('aria-pressed')==='true';
+    c.setAttribute('aria-pressed', String(!on));
+    if(on){gradeOff.add(g); c.style.background='var(--input)';}
+    else{gradeOff.delete(g); c.style.background=GRADE_COLORS[g];}
+    render();
+  });
+  c.style.background=GRADE_COLORS[g]; // pressed by default
+});
+document.querySelectorAll('#seg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#seg button').forEach(x=>x.setAttribute('aria-pressed','false'));
+  b.setAttribute('aria-pressed','true'); sectionBy=b.dataset.sec; render();
+}));
+
+inEl.addEventListener('input',render);
+$('clearBtn').addEventListener('click',()=>{inEl.value=''; render(); inEl.focus();});
+
+// copy
+$('copyBtn').addEventListener('click',async()=>{
+  const txt=outEl.innerText;
+  try{ await navigator.clipboard.writeText(txt); flash($('copyBtn'),'Copied ✓'); }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+    ta.select(); try{document.execCommand('copy'); flash($('copyBtn'),'Copied ✓');}
+    catch(_){flash($('copyBtn'),'Copy failed');} ta.remove();
+  }
+});
+function flash(btn,msg){const o=btn.textContent; btn.textContent=msg; setTimeout(()=>btn.textContent=o,1400);}
+
+// download
+$('dlBtn').addEventListener('click',()=>{
+  const blob=new Blob([outEl.innerText],{type:'text/plain'});
+  const url=URL.createObjectURL(blob); const a=document.createElement('a');
+  a.href=url; a.download='ps-sentry-'+(lastDate||'watchlist')+'.txt';
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+});
+
+// OCR (best-effort, lazy loaded)
+$('ocrBtn').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',async(e)=>{
+  const files=[...e.target.files]; if(!files.length) return;
+  const st=$('ocrStatus'); st.className='status'; st.textContent='Loading reader…';
+  try{
+    if(!window.Tesseract){
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js');
+    }
+    let added='';
+    for(let i=0;i<files.length;i++){
+      st.textContent='Reading image '+(i+1)+' of '+files.length+'…';
+      const {data}=await Tesseract.recognize(files[i],'eng');
+      added+='\n'+data.text;
+    }
+    inEl.value=(inEl.value.trim()+'\n'+added).trim(); render();
+    st.className='status ok'; st.textContent='Added — check the parsed symbols below for OCR slips.';
+  }catch(err){
+    st.className='status err';
+    st.textContent="Couldn't load the reader. Paste the text instead, or send the screenshot to Claude in chat.";
+  }
+  e.target.value='';
+});
+function loadScript(src){return new Promise((res,rej)=>{
+  const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=rej; document.head.appendChild(s);
+});}
+
+// init
+inEl.value=SEED; render();
+</script>
+</body>
+</html>
