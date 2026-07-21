@@ -164,7 +164,6 @@
   </div>
 
   <div class="rule" id="rule"></div>
-  <div class="legend" id="legend"></div>
 </div>
 
 <div class="card">
@@ -221,7 +220,7 @@ COINBASE:XANBTC (btc D)
 NYSE:RH (stock D)`;
 
 const $=id=>document.getElementById(id);
-const inEl=$('in'), outEl=$('out'), metaEl=$('meta'), previewEl=$('preview'), legendEl=$('legend'), ruleEl=$('rule');
+const inEl=$('in'), outEl=$('out'), metaEl=$('meta'), previewEl=$('preview'), ruleEl=$('rule');
 let sectionBy='none', suffixOn=true, coinbaseQuote='USD';
 const typeOff=new Set(), gradeOff=new Set();
 let lastDate=null;
@@ -318,11 +317,8 @@ function render(){
 
 function escapeHtml(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 
-// static rule + legend
+// static rule
 ruleEl.innerHTML='<b>Suffix rule:</b> MEXC / KuCoin / Bybit / Binance → <b>USDT</b> &nbsp;·&nbsp; Coinbase → <b>'+coinbaseQuote+'</b> &nbsp;·&nbsp; btc-graded → <b>BTC</b> &nbsp;·&nbsp; stocks &amp; already-paired tickers left as-is.';
-legendEl.innerHTML=['A','B','C','D','E'].map(g=>
-  '<span><span class="gdot" style="background:'+GRADE_COLORS[g]+'; width:12px; height:12px"></span>'+g+'</span>'
-).join('') + '<span style="color:var(--muted)">strongest → weakest</span>';
 function refreshRule(){
   ruleEl.innerHTML='<b>Suffix rule:</b> MEXC / KuCoin / Bybit / Binance → <b>USDT</b> &nbsp;·&nbsp; Coinbase → <b>'+coinbaseQuote+'</b> &nbsp;·&nbsp; btc-graded → <b>BTC</b> &nbsp;·&nbsp; stocks &amp; already-paired tickers left as-is.';
 }
