@@ -67,6 +67,7 @@
     font-family:var(--sans); font-size:12px; font-weight:550; padding:8px 12px; cursor:pointer;
   }
   .seg button[aria-pressed="true"]{background:var(--accent); color:#07101f}
+  .controls{display:flex; flex-wrap:wrap; gap:20px; margin-top:16px; align-items:flex-end}
   .out{
     background:var(--input); border:1px solid var(--border); border-radius:10px;
     font-family:var(--mono); font-size:13px; padding:12px; white-space:pre-wrap;
@@ -82,12 +83,15 @@
     font-size:11.5px; background:var(--input); border:1px solid var(--border);
     padding:4px 8px 4px 5px; border-radius:8px; color:var(--text);
   }
+  .tk .suf{color:var(--accent)}
   .gdot{width:16px; height:16px; border-radius:5px; display:inline-grid; place-items:center;
     font-size:10px; font-weight:700; color:#07101f}
   .status{font-size:12px; color:var(--muted); margin-top:8px; min-height:16px; font-family:var(--mono)}
   .status.ok{color:var(--mint)}
   .status.err{color:var(--gE)}
-  .hint{font-size:12px; color:var(--muted); margin-top:6px}
+  .hint{font-size:12px; color:var(--muted); margin-top:10px}
+  .rule{font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:10px; line-height:1.6}
+  .rule b{color:var(--text)}
   .legend{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
   .legend span{font-family:var(--mono); font-size:10.5px; color:var(--muted); display:inline-flex; gap:5px; align-items:center}
   input[type=file]{display:none}
@@ -98,7 +102,7 @@
 <header>
   <div class="kicker">PS Sentry Alerts</div>
   <h1>Sentry <span class="arrow">→</span> TradingView</h1>
-  <div class="sub">Paste a Sentry alert (or drop a screenshot). Get a clean, deduped watchlist string — copy or download the .txt.</div>
+  <div class="sub">Paste a Sentry alert (or drop a screenshot). Get a clean, deduped, exchange-correct watchlist — copy or download the .txt.</div>
 </header>
 
 <div class="card">
@@ -133,7 +137,22 @@
       </div>
     </div>
   </div>
-  <div class="row" style="margin-top:14px; align-items:center; justify-content:space-between">
+
+  <div class="controls">
+    <div>
+      <label class="lbl" style="margin-bottom:6px">Pair suffix</label>
+      <div class="seg" id="sufSeg">
+        <button data-suf="on" aria-pressed="true">Add pair</button>
+        <button data-suf="off">Raw</button>
+      </div>
+    </div>
+    <div>
+      <label class="lbl" style="margin-bottom:6px">Coinbase quote</label>
+      <div class="seg" id="cbSeg">
+        <button data-cb="USD" aria-pressed="true">USD</button>
+        <button data-cb="USDT">USDT</button>
+      </div>
+    </div>
     <div>
       <label class="lbl" style="margin-bottom:6px">Sections</label>
       <div class="seg" id="seg">
@@ -143,6 +162,8 @@
       </div>
     </div>
   </div>
+
+  <div class="rule" id="rule"></div>
   <div class="legend" id="legend"></div>
 </div>
 
@@ -155,11 +176,16 @@
     <button class="btn" id="dlBtn">Download .txt</button>
   </div>
   <div class="preview" id="preview"></div>
-  <div class="hint">Duplicates are removed automatically (first seen wins). On TradingView desktop/web: watchlist name → <b>Import list…</b> → pick the .txt. It syncs back to your phone.</div>
+  <div class="hint">Duplicates removed automatically (first seen wins). On TradingView desktop/web: watchlist name → <b>Import list…</b> → pick the .txt. It syncs back to your phone. If a Coinbase symbol stays red, flip its quote to USDT above — some coins list one but not the other.</div>
 </div>
 
 <script>
 const GRADE_COLORS={A:'var(--gA)',B:'var(--gB)',C:'var(--gC)',D:'var(--gD)',E:'var(--gE)',NA:'var(--gNA)'};
+// exchange knowledge for suffixing
+const CRYPTO_EXCH=new Set(['MEXC','KUCOIN','BYBIT','COINBASE','BINANCE','OKX','BITGET','GATEIO','KRAKEN','COINEX','HTX','BINGX','BITSTAMP']);
+const STOCK_EXCH=new Set(['NASDAQ','NYSE','AMEX','NYSEARCA','ARCA','BATS','OTC','CBOE']);
+const KNOWN_QUOTES=['USDT','USDC','USD','BTC','ETH','EUR','GBP']; // if ticker already ends with one, it's a pair
+
 const SEED=`🔔 Sentry alerts — 2026-07-15 close (32)
 KUCOIN:USUSDT (crypto A)
 KUCOIN:USBTC (btc A)
@@ -195,8 +221,8 @@ COINBASE:XANBTC (btc D)
 NYSE:RH (stock D)`;
 
 const $=id=>document.getElementById(id);
-const inEl=$('in'), outEl=$('out'), metaEl=$('meta'), previewEl=$('preview'), legendEl=$('legend');
-let sectionBy='none';
+const inEl=$('in'), outEl=$('out'), metaEl=$('meta'), previewEl=$('preview'), legendEl=$('legend'), ruleEl=$('rule');
+let sectionBy='none', suffixOn=true, coinbaseQuote='USD';
 const typeOff=new Set(), gradeOff=new Set();
 let lastDate=null;
 
@@ -210,13 +236,34 @@ function parse(text){
     const sym=exch+':'+tick, key=sym.toUpperCase();
     if(seen.has(key)) continue;
     const tail=text.slice(m.index+m[0].length, m.index+m[0].length+44);
-    const meta=tail.match(/\(\s*(stock|crypto|btc)\s*([A-E])([+-]?)\s*\)/i);
+    const meta=tail.match(/\(\s*(stock|crypto|btc)\s*([A-E])?([+-]?)\s*\)/i);
     let type=null,grade=null,sign='';
-    if(meta){type=meta[1].toLowerCase(); grade=meta[2].toUpperCase(); sign=meta[3]||'';}
+    if(meta){type=meta[1].toLowerCase(); grade=meta[2]?meta[2].toUpperCase():null; sign=meta[3]||'';}
     seen.add(key);
     items.push({sym,exch,tick,type,grade,sign});
   }
   return items;
+}
+
+function assetClass(i){
+  if(i.type==='stock') return 'stock';
+  if(i.type==='btc') return 'btc';
+  if(i.type==='crypto') return 'crypto';
+  if(STOCK_EXCH.has(i.exch)) return 'stock';
+  if(CRYPTO_EXCH.has(i.exch)) return 'crypto';
+  return 'unknown';
+}
+function alreadyPaired(tick){ return KNOWN_QUOTES.some(q=>tick.endsWith(q)); }
+
+// returns {full, base, suf} so preview can highlight the appended part
+function resolve(i){
+  const base=i.sym;
+  if(!suffixOn) return {full:base, base, suf:''};
+  const cls=assetClass(i);
+  if(cls==='stock'||cls==='unknown') return {full:base, base, suf:''};
+  if(alreadyPaired(i.tick)) return {full:base, base, suf:''};
+  const q = cls==='btc' ? 'BTC' : (i.exch==='COINBASE' ? coinbaseQuote : 'USDT');
+  return {full:base+q, base, suf:q};
 }
 
 function filtered(items){
@@ -228,12 +275,12 @@ function filtered(items){
 }
 
 function buildOutput(items){
-  if(sectionBy==='none') return items.map(i=>i.sym).join(',');
+  if(sectionBy==='none') return items.map(i=>i.tv.full).join(',');
   const groups={}, order=[];
   for(const i of items){
     let k = sectionBy==='type' ? (i.type||'other').toUpperCase() : (i.grade||'NA');
     if(!(k in groups)){groups[k]=[]; order.push(k);}
-    groups[k].push(i.sym);
+    groups[k].push(i.tv.full);
   }
   if(sectionBy==='grade') order.sort((a,b)=>(a==='NA')-(b==='NA')||a.localeCompare(b));
   if(sectionBy==='type'){const o=['STOCK','CRYPTO','BTC','OTHER']; order.sort((a,b)=>o.indexOf(a)-o.indexOf(b));}
@@ -242,36 +289,43 @@ function buildOutput(items){
 
 function render(){
   const all=parse(inEl.value);
+  all.forEach(i=> i.tv=resolve(i));
   const items=filtered(all);
   const str=buildOutput(items);
-  // output with highlighted section headers
+
   outEl.innerHTML = str
     ? str.split('\n').map(l=> l.startsWith('###')
-        ? '<span class="sec">'+l+'</span>' : escapeHtml(l)).join('\n')
+        ? '<span class="sec">'+escapeHtml(l)+'</span>' : escapeHtml(l)).join('\n')
     : '<span style="color:var(--muted)">Nothing parsed yet — paste a Sentry alert above.</span>';
 
-  // meta counts
   const byGrade={}; items.forEach(i=>{const g=i.grade||'NA'; byGrade[g]=(byGrade[g]||0)+1;});
   const gradeStr=['A','B','C','D','E','NA'].filter(g=>byGrade[g]).map(g=>g+' '+byGrade[g]).join('  ·  ');
+  const suffixed=items.filter(i=>i.tv.suf).length;
   metaEl.innerHTML='<span><b>'+items.length+'</b> symbols</span>'
     + (all.length!==items.length?'<span>('+(all.length-items.length)+' filtered)</span>':'')
+    + (suffixOn&&suffixed?'<span><b>'+suffixed+'</b> paired</span>':'')
     + (lastDate?'<span>list <b>'+lastDate+'</b></span>':'')
     + (gradeStr?'<span>'+gradeStr+'</span>':'');
 
-  // preview chips
   previewEl.innerHTML=items.map(i=>{
     const g=i.grade||'NA';
+    const suf=i.tv.suf?'<span class="suf">'+i.tv.suf+'</span>':'';
     return '<span class="tk"><span class="gdot" style="background:'+GRADE_COLORS[g]+'">'
-      +(i.grade||'?')+'</span>'+escapeHtml(i.sym)+(i.sign?'<span style="color:var(--muted)">'+i.sign+'</span>':'')+'</span>';
+      +(i.grade||'?')+'</span>'+escapeHtml(i.tv.base)+suf
+      +(i.sign?'<span style="color:var(--muted)">'+i.sign+'</span>':'')+'</span>';
   }).join('');
 }
 
 function escapeHtml(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 
-// legend
+// static rule + legend
+ruleEl.innerHTML='<b>Suffix rule:</b> MEXC / KuCoin / Bybit / Binance → <b>USDT</b> &nbsp;·&nbsp; Coinbase → <b>'+coinbaseQuote+'</b> &nbsp;·&nbsp; btc-graded → <b>BTC</b> &nbsp;·&nbsp; stocks &amp; already-paired tickers left as-is.';
 legendEl.innerHTML=['A','B','C','D','E'].map(g=>
-  '<span><span class="gdot" style="background:'+GRADE_COLORS[g]+'; width:12px; height:12px">'+'</span>'+g+'</span>'
+  '<span><span class="gdot" style="background:'+GRADE_COLORS[g]+'; width:12px; height:12px"></span>'+g+'</span>'
 ).join('') + '<span style="color:var(--muted)">strongest → weakest</span>';
+function refreshRule(){
+  ruleEl.innerHTML='<b>Suffix rule:</b> MEXC / KuCoin / Bybit / Binance → <b>USDT</b> &nbsp;·&nbsp; Coinbase → <b>'+coinbaseQuote+'</b> &nbsp;·&nbsp; btc-graded → <b>BTC</b> &nbsp;·&nbsp; stocks &amp; already-paired tickers left as-is.';
+}
 
 // chip handlers
 document.querySelectorAll('#typeChips .chip').forEach(c=>c.addEventListener('click',()=>{
@@ -279,20 +333,24 @@ document.querySelectorAll('#typeChips .chip').forEach(c=>c.addEventListener('cli
   c.setAttribute('aria-pressed', String(!on)); on?typeOff.add(t):typeOff.delete(t); render();
 }));
 document.querySelectorAll('#gradeChips .chip').forEach(c=>{
-  const g=c.dataset.grade; c.style.setProperty('--_c',GRADE_COLORS[g]);
+  const g=c.dataset.grade;
+  c.style.background=GRADE_COLORS[g];
   c.addEventListener('click',()=>{
     const on=c.getAttribute('aria-pressed')==='true';
     c.setAttribute('aria-pressed', String(!on));
-    if(on){gradeOff.add(g); c.style.background='var(--input)';}
-    else{gradeOff.delete(g); c.style.background=GRADE_COLORS[g];}
-    render();
+    c.style.background = on ? 'var(--input)' : GRADE_COLORS[g];
+    on?gradeOff.add(g):gradeOff.delete(g); render();
   });
-  c.style.background=GRADE_COLORS[g]; // pressed by default
 });
-document.querySelectorAll('#seg button').forEach(b=>b.addEventListener('click',()=>{
-  document.querySelectorAll('#seg button').forEach(x=>x.setAttribute('aria-pressed','false'));
-  b.setAttribute('aria-pressed','true'); sectionBy=b.dataset.sec; render();
-}));
+function segWire(id, cb){
+  document.querySelectorAll('#'+id+' button').forEach(b=>b.addEventListener('click',()=>{
+    document.querySelectorAll('#'+id+' button').forEach(x=>x.setAttribute('aria-pressed','false'));
+    b.setAttribute('aria-pressed','true'); cb(b); render();
+  }));
+}
+segWire('seg', b=> sectionBy=b.dataset.sec);
+segWire('sufSeg', b=> suffixOn=(b.dataset.suf==='on'));
+segWire('cbSeg', b=>{ coinbaseQuote=b.dataset.cb; refreshRule(); });
 
 inEl.addEventListener('input',render);
 $('clearBtn').addEventListener('click',()=>{inEl.value=''; render(); inEl.focus();});
